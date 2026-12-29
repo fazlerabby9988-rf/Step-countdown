@@ -1,0 +1,63 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14503f"><link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png"><title>স্টেপ কাউন্টডাউন</title>
+<style>
+:root{--bg:#eef3ef;--ink:#10261f;--lane:#cbd8d0;--go:#14503f;--mark:#e4572e;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1f19;--ink:#e8f1ec;--lane:#27443a;--go:#2f8f72;--mark:#ff7a52}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans Bengali",system-ui,sans-serif;text-align:center}
+main{max-width:420px;margin:auto;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+h1{font-size:1.2rem;margin:0}
+.dial{position:relative;width:min(80vw,320px,50vh);aspect-ratio:1;margin:auto}
+svg{width:100%;transform:rotate(-90deg)}
+circle{fill:none;stroke-width:12}
+.mid{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center}
+#left{font-size:clamp(3rem,17vw,4.6rem);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+button,input{font:inherit;border-radius:14px;padding:14px;border:2px solid var(--lane);background:transparent;color:var(--ink)}
+input{width:100%;text-align:center;font-size:1.3rem}
+.row{display:flex;gap:8px}.row button{flex:1}
+#start{background:var(--go);border-color:var(--go);color:#fff;font-weight:700;font-size:1.2rem}
+p{margin:0;line-height:1.6;min-height:3.2em}
+</style></head><body><main>
+<h1>স্টেপ কাউন্টডাউন</h1>
+<div class="dial"><svg viewBox="0 0 200 200" aria-hidden="true">
+<circle cx="100" cy="100" r="90" stroke="var(--lane)"/>
+<circle id="arc" cx="100" cy="100" r="90" stroke="var(--mark)" pathLength="100" stroke-dasharray="100"/></svg>
+<div class="mid"><div id="left"></div><div>স্টেপ বাকি</div><div id="done"></div></div></div>
+<label>টার্গেট স্টেপ<input id="goal" type="number" inputmode="numeric" min="1" max="100000"></label>
+<div class="row"><button data-g="1000">১,০০০</button><button data-g="5000">৫,০০০</button><button data-g="10000">১০,০০০</button></div>
+<button id="start">হাঁটা শুরু করুন</button>
+<button id="reset">নতুন করে শুরু</button>
+<p id="msg" role="status">ফোন হাতে বা পকেটে রাখুন, স্ক্রিন চালু রাখুন।</p>
+</main><script>
+const $=id=>document.getElementById(id),bn=n=>n.toLocaleString('bn-BD');
+let goal=10000,steps=0,on=false,lock=null,grav=9.8,smooth=0,armed=true,last=0,streak=0,got=false;
+try{const s=JSON.parse(localStorage.getItem('sc'));if(s){goal=s.goal;steps=s.steps}}catch(e){}
+function draw(){const l=Math.max(goal-steps,0);$('left').textContent=bn(l);$('done').textContent='হয়েছে '+bn(steps);
+$('arc').style.strokeDashoffset=100-l/goal*100;$('arc').style.opacity=l?1:0;
+try{localStorage.setItem('sc',JSON.stringify({goal,steps}))}catch(e){}}
+function motion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;got=true;
+const m=Math.hypot(a.x,a.y,a.z),t=Date.now();grav=.95*grav+.05*m;smooth=.7*smooth+.3*(m-grav);
+if(smooth<0.3)armed=true;
+if(armed&&smooth>1.1&&t-last>300){armed=false;streak=t-last<1500?streak+1:1;last=t;
+if(streak===4)add(4);else if(streak>4)add(1)}}
+function add(n){const before=steps<goal;steps+=n;draw();if(before&&steps>=goal){navigator.vibrate&&navigator.vibrate([300,100,300]);stop();$('msg').textContent='অভিনন্দন! আপনার টার্গেট পূরণ হয়েছে।'}}
+async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
+function stop(){on=false;removeEventListener('devicemotion',motion);lock&&lock.release();$('start').textContent='হাঁটা শুরু করুন'}
+$('start').onclick=async()=>{
+if(on){stop();$('msg').textContent='থামানো আছে।';return}
+if(steps>=goal){$('msg').textContent='টার্গেট পূরণ হয়েছে। “নতুন করে শুরু” চাপুন।';return}
+if(!window.DeviceMotionEvent){$('msg').textContent='এই ফোন বা ব্রাউজারে মোশন সেন্সর পাওয়া যাচ্ছে না।';return}
+if(DeviceMotionEvent.requestPermission){try{if(await DeviceMotionEvent.requestPermission()!=='granted')throw 0}catch(e){$('msg').textContent='মোশন সেন্সরের অনুমতি দিন, তারপর আবার চাপুন।';return}}
+on=true;got=false;streak=0;addEventListener('devicemotion',motion);wake();$('start').textContent='থামান';
+$('msg').textContent='গণনা চলছে। প্রথম ৪ স্টেপের পর সংখ্যা কমবে।';
+setTimeout(()=>{if(on&&!got){stop();$('msg').textContent='সেন্সর থেকে ডাটা আসছে না। Chrome বা Safari-তে খুলুন।'}},3000)};
+$('reset').onclick=()=>{if(steps&&!confirm('আগের হিসাব মুছে ফেলবেন?'))return;stop();steps=0;draw()};
+function setGoal(v){v=Math.floor(+v);if(v>0){goal=Math.min(v,100000);draw()}$('goal').value=goal}
+$('goal').onchange=e=>setGoal(e.target.value);
+document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>setGoal(b.dataset.g));
+document.addEventListener('visibilitychange',()=>{if(on&&!document.hidden)wake()});
+setGoal(goal);draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
